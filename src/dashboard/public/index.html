@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Moderator Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { font-family: 'Inter', sans-serif; }
+    body { background: linear-gradient(135deg, #0f0f1a 0%, #1a1025 50%, #0f0f1a 100%); }
+    .glass { background: rgba(255,255,255,0.03); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.08); }
+    .glass-strong { background: rgba(255,255,255,0.06); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.1); }
+    .stat-card { transition: all 0.3s ease; position: relative; overflow: hidden; }
+    .stat-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent); }
+    .stat-card:hover { transform: translateY(-4px); box-shadow: 0 20px 40px rgba(0,0,0,0.4); border-color: rgba(102, 126, 234, 0.3); }
+    .pulse-dot { animation: pulse 2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.5; transform: scale(1.2); } }
+    .glow-purple { box-shadow: 0 0 60px rgba(102, 126, 234, 0.15); }
+    .glow-line { position: absolute; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, #667eea, transparent); opacity: 0.5; }
+    .action-badge { font-size: 10px; padding: 3px 10px; border-radius: 9999px; font-weight: 500; letter-spacing: 0.5px; }
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(102, 126, 234, 0.3); border-radius: 10px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(102, 126, 234, 0.5); }
+    .nav-item { transition: all 0.2s; border-left: 3px solid transparent; }
+    .nav-item:hover { background: rgba(102, 126, 234, 0.15); border-left-color: rgba(102, 126, 234, 0.5); }
+    .nav-item.active { background: linear-gradient(90deg, rgba(102, 126, 234, 0.2), transparent); border-left-color: #667eea; }
+    .section-card { min-height: 420px; display: flex; flex-direction: column; }
+    .section-card-content { flex: 1; overflow: hidden; display: flex; flex-direction: column; }
+    .input-field { background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); transition: all 0.2s; }
+    .input-field:focus { border-color: #667eea; box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1); outline: none; }
+    .btn-primary { background: linear-gradient(135deg, #667eea, #764ba2); transition: all 0.2s; }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4); }
+    .sidebar-gradient { background: linear-gradient(180deg, #1a1a2e 0%, #151525 100%); }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    .animate-in { animation: slideIn 0.3s ease-out; }
+  </style>
+</head>
+<body class="text-white min-h-screen">
+  <div class="flex min-h-screen">
+    <!-- Sidebar -->
+    <aside class="w-64 sidebar-gradient border-r border-gray-800/50 fixed h-full z-10">
+      <div class="p-6 h-full flex flex-col">
+        <div class="flex items-center gap-3 mb-10">
+          <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+            <span class="text-xl">🛡️</span>
+          </div>
+          <div>
+            <h1 class="font-bold text-lg tracking-tight">AI Moderator</h1>
+            <p class="text-xs text-gray-500">Real-time Protection</p>
+          </div>
+        </div>
+
+        <nav class="space-y-1 flex-1">
+          <a href="#" class="nav-item active flex items-center gap-3 px-4 py-3 rounded-r-lg text-sm font-medium">
+            <span class="text-lg">📊</span> Dashboard
+          </a>
+          <a href="#rules" class="nav-item flex items-center gap-3 px-4 py-3 rounded-r-lg text-sm text-gray-400 hover:text-white">
+            <span class="text-lg">📋</span> Rules
+          </a>
+          <a href="#modlog" class="nav-item flex items-center gap-3 px-4 py-3 rounded-r-lg text-sm text-gray-400 hover:text-white">
+            <span class="text-lg">📜</span> Mod Log
+          </a>
+          <a href="#settings" class="nav-item flex items-center gap-3 px-4 py-3 rounded-r-lg text-sm text-gray-400 hover:text-white">
+            <span class="text-lg">⚙️</span> Settings
+          </a>
+        </nav>
+        
+        <!-- Server Info -->
+        <div class="pt-6 border-t border-gray-800/50">
+          <div class="flex items-center gap-3">
+            <div id="guild-icon" class="w-11 h-11 rounded-full bg-gradient-to-br from-gray-700 to-gray-800 flex items-center justify-center">
+              <span class="text-gray-500">?</span>
+            </div>
+            <div class="flex-1 min-w-0">
+              <p id="guild-name" class="font-medium text-sm truncate">Loading...</p>
+              <p id="member-count" class="text-xs text-gray-500">-- members</p>
+            </div>
+            <div class="pulse-dot w-2.5 h-2.5 rounded-full bg-green-500 shadow-lg shadow-green-500/50"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 ml-64 p-8 min-h-screen">
+      <!-- Header -->
+      <div class="flex items-center justify-between mb-8">
+        <div>
+          <h2 class="text-3xl font-bold tracking-tight">Dashboard</h2>
+          <p class="text-gray-500 text-sm mt-1">Monitor and manage your server's AI moderation</p>
+        </div>
+        <div class="flex items-center gap-6">
+          <div id="raid-badge" class="hidden px-5 py-2.5 bg-red-500/10 border border-red-500/30 rounded-full text-red-400 text-sm font-semibold animate-pulse">
+            🚨 RAID MODE ACTIVE
+          </div>
+          <div class="text-right glass rounded-xl px-4 py-2">
+            <p class="text-[10px] text-gray-500 uppercase tracking-wider">Last updated</p>
+            <p id="last-update" class="text-sm font-mono text-gray-300">--:--:--</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stats Grid -->
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 mb-8">
+        <div class="stat-card glass rounded-2xl p-6 glow-purple">
+          <div class="flex items-center justify-between mb-4">
+            <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-500/20 to-blue-600/10 flex items-center justify-center border border-blue-500/20">
+              <span class="text-2xl">💬</span>
+            </div>
+            <span class="text-[10px] text-green-400 bg-green-500/10 px-3 py-1 rounded-full border border-green-500/20 font-medium uppercase tracking-wider">Live</span>
+          </div>
+          <p class="text-gray-500 text-xs uppercase tracking-wider mb-1">Messages Analyzed</p>
+          <p id="stat-messages" class="text-3xl font-bold bg-gradient-to-r from-white to-gray-300 bg-clip-text text-transparent">0</p>
+        </div>
+
+        <div class="stat-card glass rounded-2xl p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-yellow-500/20 to-orange-600/10 flex items-center justify-center border border-yellow-500/20">
+              <span class="text-2xl">⚡</span>
+            </div>
+            <span id="action-trend" class="text-[10px] text-gray-500 px-3 py-1 rounded-full">--</span>
+          </div>
+          <p class="text-gray-500 text-xs uppercase tracking-wider mb-1">Actions Taken</p>
+          <p id="stat-actions" class="text-3xl font-bold text-yellow-400">0</p>
+        </div>
+
+        <div class="stat-card glass rounded-2xl p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-green-500/20 to-emerald-600/10 flex items-center justify-center border border-green-500/20">
+              <span class="text-2xl">💰</span>
+            </div>
+          </div>
+          <p class="text-gray-500 text-xs uppercase tracking-wider mb-1">AI Cost Savings</p>
+          <p id="stat-savings" class="text-3xl font-bold text-green-400">0%</p>
+        </div>
+
+        <div class="stat-card glass rounded-2xl p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-500/20 to-pink-600/10 flex items-center justify-center border border-purple-500/20">
+              <span class="text-2xl">📡</span>
+            </div>
+          </div>
+          <p class="text-gray-500 text-xs uppercase tracking-wider mb-1">Active Channels</p>
+          <p id="stat-channels" class="text-3xl font-bold text-purple-400">0</p>
+        </div>
+      </div>
+
+      <!-- Charts Row -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+        <div class="glass-strong rounded-2xl p-6">
+          <div class="flex items-center justify-between mb-6">
+            <h3 class="font-semibold text-lg">Moderation Activity</h3>
+            <span class="text-xs text-gray-500 bg-gray-800/50 px-3 py-1 rounded-full">Last 20 updates</span>
+          </div>
+          <div class="h-[220px]">
+            <canvas id="activityChart"></canvas>
+          </div>
+        </div>
+
+        <div class="glass-strong rounded-2xl p-6">
+          <div class="flex items-center justify-between mb-6">
+            <h3 class="font-semibold text-lg">Processing Tiers</h3>
+            <span class="text-xs text-gray-500 bg-gray-800/50 px-3 py-1 rounded-full">Distribution</span>
+          </div>
+          <div class="h-[220px] flex items-center justify-center">
+            <canvas id="tierChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Grid - Fixed Layout -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Settings Panel -->
+        <div id="settings" class="glass-strong rounded-2xl p-6 section-card">
+          <h3 class="font-semibold text-lg mb-6 flex items-center gap-3">
+            <span class="w-8 h-8 rounded-lg bg-gray-800 flex items-center justify-center">⚙️</span>
+            Settings
+          </h3>
+          
+          <div class="section-card-content space-y-6">
+            <!-- Sensitivity -->
+            <div>
+              <div class="flex justify-between mb-3">
+                <label class="text-sm text-gray-400">AI Sensitivity</label>
+                <span id="sensitivity-value" class="text-sm font-mono text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded">0.7</span>
+              </div>
+              <input type="range" id="sensitivity" min="0.5" max="1" step="0.05" value="0.7"
+                class="w-full h-2 bg-gray-800 rounded-lg appearance-none cursor-pointer accent-indigo-500">
+              <div class="flex justify-between text-[10px] text-gray-600 mt-2 uppercase tracking-wider">
+                <span>Lenient</span>
+                <span>Strict</span>
+              </div>
+            </div>
+
+            <!-- Server Context -->
+            <div class="flex-1 flex flex-col">
+              <label class="text-sm text-gray-400 block mb-3">Server Context</label>
+              <textarea id="context" rows="4" placeholder="Describe your server for the AI (e.g., 'Gaming community, friendly banter is okay')"
+                class="flex-1 input-field rounded-xl p-4 text-sm resize-none"></textarea>
+              <button onclick="saveContext()" 
+                class="mt-3 w-full px-4 py-3 btn-primary rounded-xl text-sm font-medium">
+                Save Context
+              </button>
+            </div>
+
+            <!-- Quick Actions -->
+            <div class="pt-4 border-t border-gray-800/50">
+              <p class="text-xs text-gray-500 mb-3 uppercase tracking-wider">Quick Actions</p>
+              <div class="grid grid-cols-2 gap-3">
+                <button onclick="location.reload()" class="px-4 py-2.5 bg-gray-800/50 hover:bg-gray-700/50 rounded-xl text-xs font-medium transition border border-gray-700/50">
+                  🔄 Refresh
+                </button>
+                <button onclick="alert('Coming soon!')" class="px-4 py-2.5 bg-gray-800/50 hover:bg-gray-700/50 rounded-xl text-xs font-medium transition border border-gray-700/50">
+                  📤 Export
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Rules Panel -->
+        <div id="rules" class="glass-strong rounded-2xl p-6 section-card">
+          <h3 class="font-semibold text-lg mb-6 flex items-center gap-3">
+            <span class="w-8 h-8 rounded-lg bg-gray-800 flex items-center justify-center">📋</span>
+            Custom Rules
+          </h3>
+          
+          <div class="section-card-content">
+            <div class="flex gap-2 mb-4">
+              <input type="text" id="new-rule" placeholder="Add a rule..." 
+                class="flex-1 input-field rounded-xl px-4 py-3 text-sm">
+              <button onclick="addRule()" class="px-5 py-3 bg-green-600 hover:bg-green-500 rounded-xl text-sm font-medium transition">
+                Add
+              </button>
+            </div>
+            
+            <div id="rules-list" class="space-y-2 flex-1 overflow-y-auto max-h-[180px] mb-6 pr-1"></div>
+
+            <!-- Banned Words -->
+            <div class="pt-4 border-t border-gray-800/50">
+              <p class="text-xs text-gray-500 mb-3 uppercase tracking-wider">Banned Words (Instant Block)</p>
+              <div class="flex gap-2 mb-3">
+                <input type="text" id="new-word" placeholder="Add word..." 
+                  class="flex-1 input-field rounded-xl px-4 py-2.5 text-sm">
+                <button onclick="addWord()" class="px-4 py-2.5 bg-red-600 hover:bg-red-500 rounded-xl text-sm font-medium transition">
+                  Ban
+                </button>
+              </div>
+              <div id="banned-words" class="flex flex-wrap gap-2 max-h-[80px] overflow-y-auto"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mod Log Panel -->
+        <div id="modlog" class="glass-strong rounded-2xl p-6 section-card">
+          <h3 class="font-semibold text-lg mb-6 flex items-center justify-between">
+            <span class="flex items-center gap-3">
+              <span class="w-8 h-8 rounded-lg bg-gray-800 flex items-center justify-center">📜</span>
+              Recent Actions
+            </span>
+            <span id="log-count" class="text-xs text-gray-400 bg-gray-800 px-3 py-1 rounded-full font-mono">0</span>
+          </h3>
+          <div id="mod-log" class="section-card-content overflow-y-auto space-y-3 pr-1"></div>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <footer class="mt-12 pt-8 border-t border-gray-800/30 text-center">
+        <p class="text-gray-600 text-sm">Built with <span class="text-indigo-400">Confluent Kafka</span> + <span class="text-purple-400">Google Vertex AI</span></p>
+        <p class="text-gray-700 text-xs mt-2">Confluent + Google Cloud Hackathon 2024</p>
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    const API = '';
+    let activityChart, tierChart;
+    
+    function initCharts() {
+      const ctx1 = document.getElementById('activityChart').getContext('2d');
+      activityChart = new Chart(ctx1, {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [{
+            label: 'Actions',
+            data: [],
+            borderColor: '#667eea',
+            backgroundColor: (context) => {
+              const ctx = context.chart.ctx;
+              const gradient = ctx.createLinearGradient(0, 0, 0, 200);
+              gradient.addColorStop(0, 'rgba(102, 126, 234, 0.3)');
+              gradient.addColorStop(1, 'rgba(102, 126, 234, 0)');
+              return gradient;
+            },
+            fill: true,
+            tension: 0.4,
+            pointRadius: 0,
+            pointHoverRadius: 6,
+            pointHoverBackgroundColor: '#667eea',
+            pointHoverBorderColor: '#fff',
+            pointHoverBorderWidth: 2,
+            borderWidth: 2,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { intersect: false, mode: 'index' },
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { display: false },
+            y: { 
+              beginAtZero: true,
+              grid: { color: 'rgba(255,255,255,0.03)', drawBorder: false },
+              ticks: { color: '#444', font: { size: 10 } },
+              border: { display: false }
+            }
+          }
+        }
+      });
+
+      const ctx2 = document.getElementById('tierChart').getContext('2d');
+      tierChart = new Chart(ctx2, {
+        type: 'doughnut',
+        data: {
+          labels: ['Tier 1 (Blocked)', 'Tier 2 (Escalated)', 'Tier 1 (Passed)'],
+          datasets: [{
+            data: [0, 0, 0],
+            backgroundColor: ['#ef4444', '#f59e0b', '#22c55e'],
+            borderWidth: 0,
+            hoverOffset: 8,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: { 
+                color: '#666', 
+                padding: 16, 
+                usePointStyle: true,
+                pointStyle: 'circle',
+                font: { size: 11 }
+              }
+            }
+          },
+          cutout: '72%',
+        }
+      });
+    }
+
+    async function updateStats() {
+      try {
+        const res = await fetch(`${API}/api/stats`);
+        const data = await res.json();
+        
+        document.getElementById('stat-messages').textContent = data.moderation.totalMessages.toLocaleString();
+        document.getElementById('stat-actions').textContent = (data.moderation.totalWarnings + data.moderation.totalTimeouts).toLocaleString();
+        document.getElementById('stat-savings').textContent = data.filter.savingsPercent;
+        document.getElementById('stat-channels').textContent = data.review.activeChannels;
+        
+        document.getElementById('sensitivity').value = data.sensitivity;
+        document.getElementById('sensitivity-value').textContent = data.sensitivity;
+        
+        tierChart.data.datasets[0].data = [
+          data.filter.tier1Blocked,
+          data.filter.tier2Escalated,
+          data.filter.tier3Passed
+        ];
+        tierChart.update('none');
+
+        const now = new Date().toLocaleTimeString();
+        activityChart.data.labels.push(now);
+        activityChart.data.datasets[0].data.push(data.moderation.totalWarnings + data.moderation.totalTimeouts);
+        if (activityChart.data.labels.length > 20) {
+          activityChart.data.labels.shift();
+          activityChart.data.datasets[0].data.shift();
+        }
+        activityChart.update('none');
+        
+        const raidBadge = document.getElementById('raid-badge');
+        raidBadge.classList.toggle('hidden', !data.raidMode.active);
+        
+        document.getElementById('last-update').textContent = new Date().toLocaleTimeString();
+      } catch (e) {
+        console.error('Failed to fetch stats:', e);
+      }
+    }
+
+    async function updateBotInfo() {
+      try {
+        const res = await fetch(`${API}/api/bot`);
+        const data = await res.json();
+        
+        document.getElementById('guild-name').textContent = data.guildName || 'Not connected';
+        document.getElementById('member-count').textContent = `${data.memberCount || '--'} members`;
+        
+        if (data.guildIcon) {
+          document.getElementById('guild-icon').innerHTML = 
+            `<img src="${data.guildIcon}" class="w-11 h-11 rounded-full object-cover">`;
+        }
+      } catch (e) {
+        console.error('Failed to fetch bot info:', e);
+      }
+    }
+
+    async function updateModLog() {
+      try {
+        const res = await fetch(`${API}/api/modlog?count=15`);
+        const log = await res.json();
+        
+        document.getElementById('log-count').textContent = log.length;
+        
+        const container = document.getElementById('mod-log');
+        container.innerHTML = log.map(entry => `
+          <div class="bg-gray-900/50 rounded-xl p-4 border border-gray-800/50 animate-in">
+            <div class="flex items-center justify-between mb-2">
+              <span class="action-badge ${getActionBadgeClass(entry.action)}">${entry.action.toUpperCase()}</span>
+              <span class="text-[10px] text-gray-600">${formatTime(entry.timestamp)}</span>
+            </div>
+            <p class="text-sm font-medium text-gray-200">${entry.username}</p>
+            <p class="text-xs text-gray-500 mt-1.5 line-clamp-2 leading-relaxed">${entry.reason}</p>
+          </div>
+        `).join('') || '<p class="text-gray-600 text-sm text-center py-12">No actions yet</p>';
+      } catch (e) {
+        console.error('Failed to fetch mod log:', e);
+      }
+    }
+
+    async function updateRules() {
+      try {
+        const res = await fetch(`${API}/api/rules`);
+        const data = await res.json();
+        
+        const rulesList = document.getElementById('rules-list');
+        rulesList.innerHTML = data.rules.map(rule => `
+          <div class="bg-gray-900/50 rounded-xl p-3.5 flex justify-between items-start group border border-gray-800/50 hover:border-gray-700/50 transition">
+            <span class="text-sm text-gray-300 flex-1 leading-relaxed">${rule.text}</span>
+            <button onclick="deleteRule('${rule.id}')" 
+              class="text-gray-600 hover:text-red-400 opacity-0 group-hover:opacity-100 transition ml-3 text-lg">×</button>
+          </div>
+        `).join('') || '<p class="text-gray-600 text-sm text-center py-8">No custom rules</p>';
+        
+        const wordsContainer = document.getElementById('banned-words');
+        wordsContainer.innerHTML = data.bannedWords.map(word => `
+          <span class="bg-red-500/10 text-red-400 px-3 py-1.5 rounded-lg text-xs flex items-center gap-2 border border-red-500/20 font-medium">
+            ${word}
+            <button onclick="deleteWord('${word}')" class="hover:text-red-300 text-base leading-none">×</button>
+          </span>
+        `).join('') || '<p class="text-gray-600 text-xs">No banned words</p>';
+        
+        document.getElementById('context').value = data.context || '';
+      } catch (e) {
+        console.error('Failed to fetch rules:', e);
+      }
+    }
+
+    async function addRule() {
+      const input = document.getElementById('new-rule');
+      if (!input.value.trim()) return;
+      
+      await fetch(`${API}/api/rules`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rule: input.value })
+      });
+      input.value = '';
+      updateRules();
+    }
+
+    async function deleteRule(id) {
+      await fetch(`${API}/api/rules/${id}`, { method: 'DELETE' });
+      updateRules();
+    }
+
+    async function addWord() {
+      const input = document.getElementById('new-word');
+      if (!input.value.trim()) return;
+      
+      await fetch(`${API}/api/bannedwords`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ word: input.value })
+      });
+      input.value = '';
+      updateRules();
+    }
+
+    async function deleteWord(word) {
+      await fetch(`${API}/api/bannedwords/${word}`, { method: 'DELETE' });
+      updateRules();
+    }
+
+    async function saveContext() {
+      const context = document.getElementById('context').value;
+      await fetch(`${API}/api/context`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ context })
+      });
+      showToast('Context saved!');
+    }
+
+    document.getElementById('sensitivity').addEventListener('input', async (e) => {
+      const value = parseFloat(e.target.value);
+      document.getElementById('sensitivity-value').textContent = value.toFixed(2);
+      
+      await fetch(`${API}/api/sensitivity`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ level: value })
+      });
+    });
+
+    function getActionBadgeClass(action) {
+      const classes = {
+        warn: 'bg-yellow-500/15 text-yellow-400 border border-yellow-500/25',
+        delete: 'bg-orange-500/15 text-orange-400 border border-orange-500/25',
+        timeout: 'bg-red-500/15 text-red-400 border border-red-500/25',
+        kick: 'bg-red-600/15 text-red-500 border border-red-600/25',
+        ban: 'bg-red-700/15 text-red-600 border border-red-700/25',
+        periodic_review: 'bg-purple-500/15 text-purple-400 border border-purple-500/25',
+      };
+      return classes[action] || 'bg-gray-500/15 text-gray-400 border border-gray-500/25';
+    }
+
+    function formatTime(ts) {
+      const date = new Date(ts);
+      const now = new Date();
+      const diff = (now - date) / 1000;
+      
+      if (diff < 60) return 'Just now';
+      if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+      if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+      return date.toLocaleDateString();
+    }
+
+    function showToast(message) {
+      const toast = document.createElement('div');
+      toast.className = 'fixed bottom-6 right-6 bg-gradient-to-r from-green-600 to-emerald-600 text-white px-5 py-3 rounded-xl shadow-2xl shadow-green-500/20 z-50 font-medium text-sm animate-in';
+      toast.textContent = message;
+      document.body.appendChild(toast);
+      setTimeout(() => toast.remove(), 3000);
+    }
+
+    document.getElementById('new-rule').addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') addRule();
+    });
+    document.getElementById('new-word').addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') addWord();
+    });
+
+    initCharts();
+    updateBotInfo();
+    updateStats();
+    updateModLog();
+    updateRules();
+    
+    setInterval(updateStats, 3000);
+    setInterval(updateModLog, 5000);
+  </script>
+</body>
+</html>
